@@ -383,6 +383,15 @@ function startWrongPractice(){
   render();
   scrollToTop();
 }
+// 只用给定的几道错题开新一轮（例如这轮又答错的题，马上接着练）
+function startWrongSubset(list){
+  if (!list.length) return;
+  paper = { mcq: [], fillin: [], material: [] };
+  shuffle(list).forEach(function(e){ paper[e.kind].push(e.q); });
+  mode = "wrong";
+  render();
+  scrollToTop();
+}
 
 function esc(s){
   return String(s == null ? "" : s)
@@ -573,8 +582,9 @@ function grade(peeked){
   var right = { mcq: 0, fillin: 0, material: 0 };
   var wrongThis = 0, masteredThis = 0;
   var masteredList = [];    // {kind, q}：这次答对的错题本里的题
+  var stillWrongList = [];  // {kind, q}：这次又答错的题
   function tally(outcome, kind, q){
-    if (outcome === "wrong") wrongThis += 1;
+    if (outcome === "wrong"){ wrongThis += 1; stillWrongList.push({ kind: kind, q: q }); }
     else if (outcome === "mastered"){ masteredThis += 1; masteredList.push({ kind: kind, q: q }); }
   }
 
@@ -652,8 +662,14 @@ function grade(peeked){
   }
   var remaining = wrongCount();
   var wrongSummary;
-  if (mode === "wrong" && masteredThis && !wrongThis){
-    wrongSummary = "这批错题都答对了。答对的题还留在错题本里，由你决定要不要移出。";
+  if (mode === "wrong"){
+    var rightThis = right.mcq + right.fillin + right.material;
+    var blankThis = totalQuestions() - rightThis - wrongThis;
+    wrongSummary = "这轮错题 " + totalQuestions() + " 道：答对 " + rightThis + " 道，又错 " + wrongThis + " 道" +
+      (blankThis > 0 ? "，没作答 " + blankThis + " 道" : "") + "。" +
+      (masteredThis ? "答对的还留在错题本里，由你决定要不要移出；" : "") +
+      (wrongThis ? "又错的继续留在错题本里，可以马上接着练。" : "") +
+      "错题本现有 " + remaining + " 道。";
   } else if (wrongThis || masteredThis){
     wrongSummary =
       (wrongThis ? "这次答错 " + wrongThis + " 道，已记入错题本。" : "") +
@@ -679,8 +695,13 @@ function grade(peeked){
         '<button class="btn" id="btn-keep-mastered" type="button">都留着</button></div></div>'
       : "") +
     '<div class="btn-row">' +
-    (remaining
-      ? '<button class="btn primary" id="btn-wrong2" type="button">' +
+    (mode === "wrong" && stillWrongList.length
+      ? '<button class="btn primary" id="btn-continue-wrong" type="button">继续练又错的 ' +
+        stillWrongList.length + ' 道</button>'
+      : "") +
+    (remaining && !(mode === "wrong" && remaining === stillWrongList.length)
+      ? '<button class="btn' + (mode === "wrong" && stillWrongList.length ? "" : " primary") +
+        '" id="btn-wrong2" type="button">' +
         (mode === "wrong" ? "再练剩余错题" : "只练错题") + "（" + remaining + " 道）</button>"
       : "") +
     '<button class="btn' + (remaining ? "" : " primary") +
@@ -691,6 +712,10 @@ function grade(peeked){
   document.getElementById("btn-peek").disabled = true;
   var btnWrong2 = document.getElementById("btn-wrong2");
   if (btnWrong2) btnWrong2.addEventListener("click", startWrongPractice);
+  var btnContinueWrong = document.getElementById("btn-continue-wrong");
+  if (btnContinueWrong) btnContinueWrong.addEventListener("click", function(){
+    startWrongSubset(stillWrongList);
+  });
   var btnRemoveMastered = document.getElementById("btn-remove-mastered");
   if (btnRemoveMastered) btnRemoveMastered.addEventListener("click", function(){
     masteredList.forEach(function(e){ removeFromWrongBook(e.kind, e.q); });
