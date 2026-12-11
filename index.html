@@ -210,7 +210,7 @@
       <h2>错题本</h2>
       <span class="wrong-count empty" id="wrong-count">0 道</span>
     </div>
-    <p class="wrong-note">交卷后答错的题会自动记到这里，点「只练错题」就把它们打乱顺序重新抽给你。本次打开页面期间保留，刷新后清空。</p>
+    <p class="wrong-note">交卷后答错的题会自动记到这里，点「只练错题」就把它们打乱顺序重新抽给你。存在你手机浏览器里，刷新、关掉再打开都还在，清理浏览器缓存才会丢。</p>
     <p class="wrong-list" id="wrong-list">还没有错题，做完一套交卷后，答错的题会出现在这里。</p>
     <div class="btn-row">
       <button class="btn primary" id="btn-wrong" type="button" disabled>只练错题</button>
@@ -256,7 +256,35 @@ var paper = null;      // {mcq:[], fillin:[], material:[]}
 var locked = false;    // true after 交卷 / 查看答案
 var confirmAction = null;
 var mode = "paper";    // "paper" 整套样卷 / "wrong" 只练错题
-var wrongBook = {};    // "kind:id" -> {kind, q, count}，本次打开页面期间保留
+var wrongBook = {};    // "kind:id" -> {kind, q, count}，存在本机浏览器 localStorage 里，刷新、重新打开都还在
+var WRONG_BOOK_KEY = "co-practice-wrong-book-v1";
+function saveWrongBook(){
+  try {
+    var data = {};
+    Object.keys(wrongBook).forEach(function(k){
+      var e = wrongBook[k];
+      data[k] = { kind: e.kind, id: e.q.id, count: e.count };
+    });
+    localStorage.setItem(WRONG_BOOK_KEY, JSON.stringify(data));
+  } catch (err) {}
+}
+function loadWrongBook(){
+  try {
+    var raw = localStorage.getItem(WRONG_BOOK_KEY);
+    if (!raw) return;
+    var data = JSON.parse(raw);
+    var byId = {};
+    BANK.mcq.forEach(function(q){ byId["mcq:" + q.id] = q; });
+    BANK.fillin.forEach(function(q){ byId["fillin:" + q.id] = q; });
+    BANK.material.forEach(function(q){ byId["material:" + q.id] = q; });
+    Object.keys(data).forEach(function(k){
+      var e = data[k];
+      var q = byId[e.kind + ":" + e.id];
+      if (q) wrongBook[k] = { kind: e.kind, q: q, count: e.count || 1 };
+    });
+  } catch (err) {}
+}
+loadWrongBook();
 var KIND_LABEL = { mcq: "单选", fillin: "填空", material: "资料题" };
 
 function wrongKey(kind, q){ return kind + ":" + q.id; }
@@ -270,11 +298,12 @@ function recordResult(kind, q, answered, fullyCorrect){
   if (!answered) return null;
   var key = wrongKey(kind, q);
   if (fullyCorrect){
-    if (wrongBook[key]){ delete wrongBook[key]; return "mastered"; }
+    if (wrongBook[key]){ delete wrongBook[key]; saveWrongBook(); return "mastered"; }
     return null;
   }
   if (wrongBook[key]) wrongBook[key].count += 1;
   else wrongBook[key] = { kind: kind, q: q, count: 1 };
+  saveWrongBook();
   return "wrong";
 }
 function updateWrongPanel(){
@@ -687,6 +716,7 @@ document.getElementById("btn-clear-wrong").addEventListener("click", function(){
   askConfirm("确定清空错题本里的 " + wrongCount() + " 道题吗？" +
     (mode === "wrong" ? "清空后会换一套整卷。" : ""), function(){
     wrongBook = {};
+    saveWrongBook();
     if (mode === "wrong"){
       startNewPaper();
       return;
