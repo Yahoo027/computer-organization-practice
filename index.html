@@ -106,6 +106,10 @@
   #result .big small{font-size:18px;color:var(--muted);font-weight:600}
   #result .breakdown{color:var(--muted);font-size:15.5px;margin:6px 0 14px}
   .btn-row{display:flex;gap:10px;flex-wrap:wrap}
+  .remove-wrong{margin-left:6px;padding:2px 12px;font-size:14px;line-height:1.8;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);cursor:pointer}
+  .remove-wrong:disabled{color:var(--muted);cursor:default}
+  .mastered-row{margin-top:12px;padding:12px;border:1px dashed var(--line);border-radius:12px}
+  .mastered-row p{margin:0 0 10px}
   button.btn{
     font:inherit;font-size:16.5px;font-weight:700;border-radius:11px;cursor:pointer;
     min-height:50px;padding:11px 20px;border:1.5px solid var(--accent);
@@ -292,19 +296,43 @@ function wrongEntries(){
   return Object.keys(wrongBook).map(function(k){ return wrongBook[k]; });
 }
 function wrongCount(){ return Object.keys(wrongBook).length; }
-// 判分后记录一道题：答错记入错题本，答对移出；没作答不记录也不移出。
+// 判分后记录一道题：答错记入错题本；答对只标记，不自动移出，由用户点「移出」决定；没作答不记录也不移出。
 // 返回 "wrong" / "mastered" / null
 function recordResult(kind, q, answered, fullyCorrect){
   if (!answered) return null;
   var key = wrongKey(kind, q);
   if (fullyCorrect){
-    if (wrongBook[key]){ delete wrongBook[key]; saveWrongBook(); return "mastered"; }
+    if (wrongBook[key]) return "mastered";
     return null;
   }
   if (wrongBook[key]) wrongBook[key].count += 1;
   else wrongBook[key] = { kind: kind, q: q, count: 1 };
   saveWrongBook();
   return "wrong";
+}
+function removeFromWrongBook(kind, q){
+  var key = wrongKey(kind, q);
+  if (wrongBook[key]){
+    delete wrongBook[key];
+    saveWrongBook();
+    updateWrongPanel();
+    var summary = document.getElementById("wrong-summary");
+    if (summary) summary.textContent = "错题本现有 " + wrongCount() + " 道。";
+  }
+}
+function attachRemoveButton(card, kind, q){
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "remove-wrong";
+  btn.textContent = "已掌握，移出";
+  btn.addEventListener("click", function(){
+    removeFromWrongBook(kind, q);
+    btn.textContent = "已移出";
+    btn.disabled = true;
+  });
+  var line = card.querySelector(".answer-line");
+  line.appendChild(document.createTextNode("　"));
+  line.appendChild(btn);
 }
 function updateWrongPanel(){
   var n = wrongCount();
@@ -459,7 +487,7 @@ function render(){
     wrong ? "错题重练" : "96 分样卷练习";
   document.getElementById("page-lede").textContent = wrong
     ? "这里是错题本里记下的题，已打乱顺序重新抽出，共 " + totalQuestions() +
-      " 道，每题 1 分。答对的题会从错题本移出，没答对的继续留着。"
+      " 道，每题 1 分。答对的题由你决定要不要移出，没答对的继续留着。"
     : "从题库里随机抽题组卷，答完交卷立即判分。每次点「换一套」都会重新抽一套新卷。";
   document.getElementById("paper-panel").style.display = wrong ? "none" : "";
   var numerals = ["一", "二", "三"], secNo = 0, html = "";
@@ -544,9 +572,10 @@ function grade(peeked){
   var scores = { mcq: 0, fillin: 0, material: 0 };
   var right = { mcq: 0, fillin: 0, material: 0 };
   var wrongThis = 0, masteredThis = 0;
-  function tally(outcome){
+  var masteredList = [];    // {kind, q}：这次答对的错题本里的题
+  function tally(outcome, kind, q){
     if (outcome === "wrong") wrongThis += 1;
-    else if (outcome === "mastered") masteredThis += 1;
+    else if (outcome === "mastered"){ masteredThis += 1; masteredList.push({ kind: kind, q: q }); }
   }
 
   paper.mcq.forEach(function(q, idx){
@@ -555,7 +584,9 @@ function grade(peeked){
     var chosen = sel ? sel.getAttribute("data-letter") : null;
     var ok = chosen === q.answer;
     if (ok){ scores.mcq += 1; right.mcq += 1; }
-    tally(recordResult("mcq", q, !!chosen, ok));
+    var outcomeMcq = recordResult("mcq", q, !!chosen, ok);
+    tally(outcomeMcq, "mcq", q);
+    if (outcomeMcq === "mastered") attachRemoveButton(card, "mcq", q);
     Array.prototype.forEach.call(card.querySelectorAll(".opt"), function(b){
       b.disabled = true;
       if (b.getAttribute("data-letter") === q.answer) b.classList.add("correct");
@@ -589,7 +620,9 @@ function grade(peeked){
       var got = total * okCount / q.blanks;
       scores[kind] += got;
       if (okCount === q.blanks) right[kind] += 1;
-      tally(recordResult(kind, q, answered, okCount === q.blanks));
+      var outcome = recordResult(kind, q, answered, okCount === q.blanks);
+      tally(outcome, kind, q);
+      if (outcome === "mastered") attachRemoveButton(card, kind, q);
       var state = okCount === q.blanks ? "ok" : (okCount > 0 ? "part" : "bad");
       var label = state === "ok" ? "✓ 全对" : (state === "part" ? "◐ 部分答对" : "✗ 答错");
       markCard(card, state, label + " · 得 " + fmt(got) + " / " + fmt(total) + " 分");
@@ -619,12 +652,12 @@ function grade(peeked){
   }
   var remaining = wrongCount();
   var wrongSummary;
-  if (mode === "wrong" && !remaining){
-    wrongSummary = "错题本已经清空了，这批错题都答对了。";
+  if (mode === "wrong" && masteredThis && !wrongThis){
+    wrongSummary = "这批错题都答对了。答对的题还留在错题本里，由你决定要不要移出。";
   } else if (wrongThis || masteredThis){
     wrongSummary =
       (wrongThis ? "这次答错 " + wrongThis + " 道，已记入错题本。" : "") +
-      (masteredThis ? "答对并从错题本移出 " + masteredThis + " 道。" : "") +
+      (masteredThis ? "这次答对了错题本里的 " + masteredThis + " 道（还留着，由你决定要不要移出）。" : "") +
       "错题本现有 " + remaining + " 道。";
   } else if (remaining){
     wrongSummary = "这次没有新的错题，错题本里还有 " + remaining + " 道。";
@@ -638,6 +671,13 @@ function grade(peeked){
     (peeked ? "已显示标准答案，得分按当前作答计算。<br>" : "") +
     breakdown + "</p>" +
     '<p class="wrong-summary" id="wrong-summary">' + wrongSummary + "</p>" +
+    (masteredList.length
+      ? '<div class="mastered-row" id="mastered-row"><p>这次答对的错题本题目（' + masteredList.length + ' 道）：' +
+        masteredList.map(function(e){ return KIND_LABEL[e.kind] + " Q" + e.q.id; }).join("、") +
+        '，要移出吗？</p><div class="btn-row">' +
+        '<button class="btn primary" id="btn-remove-mastered" type="button">全部移出</button>' +
+        '<button class="btn" id="btn-keep-mastered" type="button">都留着</button></div></div>'
+      : "") +
     '<div class="btn-row">' +
     (remaining
       ? '<button class="btn primary" id="btn-wrong2" type="button">' +
@@ -651,6 +691,19 @@ function grade(peeked){
   document.getElementById("btn-peek").disabled = true;
   var btnWrong2 = document.getElementById("btn-wrong2");
   if (btnWrong2) btnWrong2.addEventListener("click", startWrongPractice);
+  var btnRemoveMastered = document.getElementById("btn-remove-mastered");
+  if (btnRemoveMastered) btnRemoveMastered.addEventListener("click", function(){
+    masteredList.forEach(function(e){ removeFromWrongBook(e.kind, e.q); });
+    var row = document.getElementById("mastered-row");
+    if (row) row.innerHTML = "<p>已把这次答对的 " + masteredList.length + " 道移出错题本。</p>";
+    var summary = document.getElementById("wrong-summary");
+    if (summary) summary.textContent = "错题本现有 " + wrongCount() + " 道。";
+  });
+  var btnKeepMastered = document.getElementById("btn-keep-mastered");
+  if (btnKeepMastered) btnKeepMastered.addEventListener("click", function(){
+    var row = document.getElementById("mastered-row");
+    if (row) row.style.display = "none";
+  });
   document.getElementById("btn-redo").addEventListener("click", function(){
     render(); scrollToTop();
   });
