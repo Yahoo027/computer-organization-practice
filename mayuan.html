@@ -24,14 +24,14 @@ button.secondary{background:#eee7dc;color:#333}button:disabled{opacity:.45}
 <div class="sub" id="sub"></div>
 <div id="home" class="card">
 <div class="menu">
-<button onclick="startRandom()">随机30题</button>
+<button onclick="startRandom()">随机95题（仿真卷）</button>
 <button onclick="startWrong()" id="wrongBtn">只练错题</button>
 <button class="secondary" onclick="startSet(1)">第一套 · 95题</button>
 <button class="secondary" onclick="startSet(2)">第二套 · 95题</button>
 <button class="secondary" onclick="startSet(3)">第三套 · 95题</button>
 <button class="secondary" onclick="startSet(4)">第四套 · 95题</button>
 </div>
-<p style="color:#666">随机30题按单选10、多选7、判断13抽。答案交卷后才显示；答错自动进错题本，没作答不记，答对也不会自动移出，由你自己点“已掌握，移出”。错题本保存在这台手机的浏览器里，刷新不清空。</p>
+<p style="color:#666">随机95题从四套380题里抽，题型和卷子一样：单选32、多选21、判断42，顺序也是单选、多选、判断。答案交卷后才显示；答错自动进错题本，没作答不记，答对也不会自动移出，由你自己点“已掌握，移出”。错题本保存在这台手机的浏览器里，刷新不清空。</p>
 </div>
 <div id="summary"></div>
 <div id="paper"></div>
@@ -54,10 +54,10 @@ function refreshHome(){
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
 function startRandom(){
  var pick=[];
- [["单选题",10],["多选题",7],["判断题",13]].forEach(function(p){
+ [["单选题",32],["多选题",21],["判断题",42]].forEach(function(p){
    pick=pick.concat(shuffle(BANK.filter(function(q){return q.type===p[0]})).slice(0,p[1]));
  });
- start(pick,"随机30题");
+ start(pick,"随机95题（仿真卷）");
 }
 function startSet(s){start(BANK.filter(function(q){return q.set===s}),"第"+["","一","二","三","四"][s]+"套")}
 function startWrong(){start(shuffle(BANK.filter(function(q){return wrongBook[q.id]})),"只练错题")}
@@ -138,7 +138,7 @@ function grade(){
  var html='<div class="card"><b>这轮 '+current.length+' 题：答对 '+right+' 道，又错 '+stillWrong.length+' 道。</b><br>错题本现有 '+wrongCount()+' 道。答对的不会自动移出，由你自己决定。<div class="actions">';
  if(stillWrong.length)html+='<button onclick="startWrongSubset(window._stillWrong)">继续练又错的 '+stillWrong.length+' 道</button>';
  if(mastered.length)html+='<button class="secondary" onclick="removeAllMastered()">全部移出答对的 '+mastered.length+' 道</button>';
- html+='<button class="secondary" onclick="startRandom()">再来随机30题</button><button class="secondary" onclick="goHome()">回首页</button></div></div>';
+ html+='<button class="secondary" onclick="startRandom()">再来随机95题</button><button class="secondary" onclick="goHome()">回首页</button></div></div>';
  window._stillWrong=stillWrong;window._mastered=mastered;
  document.getElementById('summary').innerHTML=html;
  window.scrollTo(0,0);
