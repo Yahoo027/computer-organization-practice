@@ -31,7 +31,8 @@ button.secondary{background:#eee7dc;color:#333}button:disabled{opacity:.45}
 <button class="secondary" onclick="startSet(3)">第三套 · 95题</button>
 <button class="secondary" onclick="startSet(4)">第四套 · 95题</button>
 </div>
-<p style="color:#666">随机95题从四套380题里抽，题型和卷子一样：单选32、多选21、判断42，顺序也是单选、多选、判断。答案交卷后才显示；答错自动进错题本，没作答不记，答对也不会自动移出，由你自己点“已掌握，移出”。错题本保存在这台手机的浏览器里，刷新不清空。</p>
+<p style="color:#666">随机95题从四套380题里抽，题型和卷子一样：单选32、多选21、判断42，顺序也是单选、多选、判断。答案交卷后才显示；答错自动进错题本，没作答不记，答对也不会自动移出，由你自己点“已掌握，移出”。错题本和每次的学习记录都保存在这台手机里，刷新不清空。交卷后会自动记一次学习记录，点开能看这轮每道题对错、你的答案和得分。</p>
+<h2 style="font-size:18px;margin:18px 0 8px">学习记录</h2><div id="historyList"></div>
 </div>
 <div id="summary"></div>
 <div id="paper"></div>
@@ -46,10 +47,50 @@ try{wrongBook=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){wrongBook={}}
 var current=[],answers={},graded=false,mode="";
 function saveWrong(){try{localStorage.setItem(KEY,JSON.stringify(wrongBook))}catch(e){}}
 function wrongCount(){return Object.keys(wrongBook).length}
+
+var HKEY="mayuan-history-v1";var historyRecs=[];
+try{historyRecs=JSON.parse(localStorage.getItem(HKEY)||"[]")}catch(e){historyRecs=[]}
+function saveHistory(){try{localStorage.setItem(HKEY,JSON.stringify(historyRecs.slice(0,100)))}catch(e){}}
+function fmtTime(ts){var d=new Date(ts);function p(n){return (n<10?"0":"")+n}return (d.getMonth()+1)+"月"+d.getDate()+"日 "+p(d.getHours())+":"+p(d.getMinutes())}
+function renderHistory(){
+ var el=document.getElementById('historyList');if(!el)return;
+ if(!historyRecs.length){el.innerHTML='<p style="color:#888">还没有记录。做完一轮交卷后，这里会自动出现。</p>';return}
+ var html='';
+ historyRecs.forEach(function(r,i){
+  html+='<button class="opt" onclick="showRecord('+i+')"><b>'+fmtTime(r.ts)+' · '+r.mode+'</b><br>得分 '+r.score+' / '+r.total+' 分 · 对 '+r.right+' 道 · 错 '+r.wrong+' 道'+(r.skipped?' · 没作答 '+r.skipped+' 道':'')+'</button>';
+ });
+ html+='<button class="remove" onclick="clearHistory()">清空学习记录</button>';
+ el.innerHTML=html;
+}
+function clearHistory(){historyRecs=[];saveHistory();renderHistory()}
+function showRecord(i){
+ var r=historyRecs[i];if(!r)return;
+ document.getElementById('home').style.display='none';
+ document.getElementById('bar').style.display='flex';
+ document.getElementById('submitBtn').style.display='none';
+ document.getElementById('progress').textContent="得分 "+r.score+" / "+r.total;
+ document.getElementById('summary').innerHTML='<div class="card"><b>'+fmtTime(r.ts)+' · '+r.mode+'</b><br>得分 '+r.score+' / '+r.total+' 分 · 对 '+r.right+' 道 · 错 '+r.wrong+' 道'+(r.skipped?' · 没作答 '+r.skipped+' 道':'')+'</div>';
+ var byId={};BANK.forEach(function(q){byId[q.id]=q});
+ var html='';
+ r.items.forEach(function(it,idx){
+  var q=byId[it.id];if(!q)return;
+  html+='<div class="card"><div class="meta">第'+(idx+1)+'题 · 第'+q.set+'套第'+q.num+'题 · '+q.type+'</div><div class="stem">'+esc(q.stem)+'</div>';
+  q.options.forEach(function(opt,j){var letter="ABCD"[j];var cls="opt";
+   if(it.answer.indexOf(letter)>=0)cls+=" right";else if(it.mine.indexOf(letter)>=0)cls+=" wrong";
+   html+='<button class="'+cls+'" disabled>'+letter+'. '+esc(opt)+'</button>';});
+  if(!it.mine)html+='<div class="result skip">没作答 · 正确答案：'+it.answer+'</div>';
+  else if(it.ok)html+='<div class="result ok">答对了，你选的是 '+it.mine+' · 正确答案：'+it.answer+'</div>';
+  else html+='<div class="result bad">答错了，你选的是 '+it.mine+' · 正确答案：'+it.answer+'</div>';
+  html+='</div>';
+ });
+ document.getElementById('paper').innerHTML=html;
+ window.scrollTo(0,0);
+}
 function refreshHome(){
  document.getElementById('sub').textContent="四套共"+BANK.length+"题（单选128、多选84、判断168） · 错题本现有"+wrongCount()+"道";
  document.getElementById('wrongBtn').textContent="只练错题（"+wrongCount()+"道）";
  document.getElementById('wrongBtn').disabled=wrongCount()===0;
+ renderHistory();
 }
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t}return a}
 function startRandom(){
@@ -133,6 +174,9 @@ function grade(){
   }
  });
  saveWrong();
+ var skipped=current.filter(function(q){return !answers[q.id]}).length;
+ historyRecs.unshift({ts:Date.now(),mode:mode,total:current.length,right:right,wrong:stillWrong.length,skipped:skipped,score:right,items:current.map(function(q){var mine=answers[q.id]||"";return{id:q.id,mine:mine,answer:q.answer,ok:mine===q.answer}})});
+ historyRecs=historyRecs.slice(0,100);saveHistory();
  document.getElementById('submitBtn').style.display='none';
  document.getElementById('progress').textContent="得分 "+right+" / "+current.length;
  var html='<div class="card"><b>这轮 '+current.length+' 题：答对 '+right+' 道，又错 '+stillWrong.length+' 道。</b><br>错题本现有 '+wrongCount()+' 道。答对的不会自动移出，由你自己决定。<div class="actions">';
