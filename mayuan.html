@@ -57,10 +57,21 @@ function renderHistory(){
  if(!historyRecs.length){el.innerHTML='<p style="color:#888">还没有记录。做完一轮交卷后，这里会自动出现。</p>';return}
  var html='';
  historyRecs.forEach(function(r,i){
-  html+='<button class="opt" onclick="showRecord('+i+')"><b>'+fmtTime(r.ts)+' · '+r.mode+'</b><br>得分 '+r.score+' / '+r.total+' 分 · 对 '+r.right+' 道 · 错 '+r.wrong+' 道'+(r.skipped?' · 没作答 '+r.skipped+' 道':'')+'</button>';
+  html+='<button class="opt" onclick="recordClick('+i+')" oncontextmenu="return false" ontouchstart="pressStart('+i+')" ontouchend="pressEnd()" ontouchmove="pressEnd()" onmousedown="pressStart('+i+')" onmouseup="pressEnd()" onmouseleave="pressEnd()"><b>'+fmtTime(r.ts)+' · '+r.mode+'</b><br>得分 '+r.score+' / '+r.total+' 分 · 对 '+r.right+' 道 · 错 '+r.wrong+' 道'+(r.skipped?' · 没作答 '+r.skipped+' 道':'')+'<br><span style="color:#999;font-size:13px">点开看详情 · 长按删除这条</span></button>';
  });
  html+='<button class="remove" onclick="clearHistory()">清空学习记录</button>';
  el.innerHTML=html;
+}
+
+var pressTimer=null,pressFired=false;
+function pressStart(i){pressFired=false;clearTimeout(pressTimer);pressTimer=setTimeout(function(){pressFired=true;deleteRecord(i)},600)}
+function pressEnd(){clearTimeout(pressTimer)}
+function recordClick(i){if(pressFired){pressFired=false;return}showRecord(i)}
+function deleteRecord(i){
+ var r=historyRecs[i];if(!r)return;
+ if(confirm("删除这条学习记录？\n"+fmtTime(r.ts)+" · "+r.mode+" · 得分 "+r.score+" / "+r.total)){
+   historyRecs.splice(i,1);saveHistory();renderHistory();
+ }
 }
 function clearHistory(){historyRecs=[];saveHistory();renderHistory()}
 function showRecord(i){
